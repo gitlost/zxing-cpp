@@ -276,9 +276,10 @@ static Clusters FindCandidates(const BitMatrix& image, bool tryHarder, bool isPu
 	if (height < 4 || width < 27)
 		return {};
 
-	int minClusterSize = 4;                                             // shortest MicroPDF417 has 4 rows
-	int margin = tryHarder ? std::min(8, height / 44) : height / 4;     // tallest MicroPDF417 has 44 rows
-	int skip = tryHarder ? 8 : std::max((height - 2 * margin) / 32, 8); // shortest MicroPDF417 symbol is 8 pixels high
+	int minClusterSize = 4;                                         // shortest MicroPDF417 has 4 rows
+	int margin = tryHarder ? std::min(8, height / 44) : height / 4; // tallest MicroPDF417 has 44 rows
+	int minSkip = std::clamp(height / 44 * 2, 2, 8);                // support modSize==1 symbols in isPure situations
+	int skip = tryHarder ? minSkip : std::max((height - 2 * margin) / 32, minSkip);
 
 	PatternRow row;
 	Clusters res;
@@ -574,6 +575,8 @@ static BarcodeData ScanCandidate(const BitMatrix& image, const Cluster& lraps, c
 	BitMatrixModuleCursorF startCur(image, centered(lraps.front()), bresenhamDirection(lineR.normal()),
 									lraps.front().width / (10. + 17. * LRAP_WITH_CW));
 	startCur.step(isPure ? -0.5 : -1);
+	if (!startCur.isIn()) // no-quiet-zone situation
+		startCur.step(1);
 	// adjust module size taking the angle between x-axis and lineR.normal() into account (tan(alpha)^2)
 	startCur.ms *= 1.0 / (1 + std::min(std::pow(startCur.d.x, 2), std::pow(startCur.d.y, 2)));
 
@@ -599,13 +602,15 @@ static BarcodeData ScanCandidate(const BitMatrix& image, const Cluster& lraps, c
 	std::array<int, 4> rotFamHist = {};
 	Position pos;
 
-	auto checkRAP = [&](int li, int ri) {
+	auto checkRAP = [&](int li, int ri, int* offset = nullptr) {
 		auto rap = RAPPair(li, ri);
 		if (!rap.isValid())
 			return false;
 		// log_l("li: %2d, ri: %2d, ri-li: %2d, fam: %d, offset: %d", li, ri, rap.second - rap.first, rap.family, rap.offset);
 		rotFamHist.at(rap.family/8)++;
 		failedTries = 0;
+		if (offset)
+			*offset += rap.offset;
 		return true;
 	};
 
@@ -644,11 +649,14 @@ static BarcodeData ScanCandidate(const BitMatrix& image, const Cluster& lraps, c
 		}
 		ri = ReadRAP(cur, RAP::R);
 
+		bool validRAP;
+		int rapOffset = 0;
 		if (nCols <= 2) {
-			checkRAP(li, ri);
+			validRAP = checkRAP(li, ri, &rapOffset);
 		} else {
-			checkRAP(li, ci);
-			checkRAP(ci, ri);
+			bool validLeftPair = checkRAP(li, ci, &rapOffset);
+			bool validRightPair = checkRAP(ci, ri, &rapOffset);
+			validRAP = validLeftPair && validRightPair;
 		}
 
 		if (ci || ri || cw[0] || cw[1] || cw[2] || cw[3]) {
@@ -686,6 +694,20 @@ static BarcodeData ScanCandidate(const BitMatrix& image, const Cluster& lraps, c
 				}
 				else
 					cell.push_back(cw[x]);
+			}
+		}
+
+		if (validRAP && rapOffset) {
+			auto rowDir = normalized(startCur.d);
+			auto span = dot(cur.p - startCur.p, rowDir) / startCur.ms;
+			auto measuredDir = normalized(rowDir - 2. * rapOffset / span * right(rowDir));
+			auto alignment = dot(measuredDir, rowDir);
+			if (alignment > 0.99 && alignment < 0.9999) {
+				constexpr double alpha = 0.8;
+				rowDir = bresenhamDirection(alpha * rowDir + (1. - alpha) * measuredDir);
+				log_t(" new right: %s (offset %d, span %.1f modules -> %4.0fx%4.0f)", ToString(rowDir).c_str(), rapOffset, span,
+					  cur.p.x * 5, cur.p.y * 5);
+				startCur.setDirection(rowDir);
 			}
 		}
 	}

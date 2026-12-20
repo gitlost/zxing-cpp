@@ -155,7 +155,7 @@ static std::string DecodeAI01AndOtherAIs(BitArrayView& bits)
 	Diagnostics::put(__func__);
 	bits.skipBits(2); // Variable length symbol bit field
 
-	auto header = DecodeCompressedGTIN("01" + std::to_string(bits.readBits(4)), bits);
+	auto header = DecodeCompressedGTIN(std::string("01") + ToDigit(bits.readBits(4)), bits);
 	auto trailer = DecodeGeneralPurposeBits(bits);
 
 	return header + trailer;

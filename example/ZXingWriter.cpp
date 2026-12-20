@@ -1,5 +1,6 @@
 /*
 * Copyright 2016 Nu-book Inc.
+* Copyright 2026 Axel Waggershauser
 */
 // SPDX-License-Identifier: Apache-2.0
 
@@ -339,7 +340,7 @@ int main(int argc, char* argv[])
 #ifdef ZXING_USE_ZINT
 			success = (std::ofstream(cli.outPath) << WriteBarcodeToSVG(barcode, wOpts)).good();
 #else
-			success = (std::ofstream(cli.outPath) << ToSVG(matrix)).good();
+			success = (std::ofstream(cli.outPath) << ToSVG(matrix, cli.invert)).good();
 #endif
 		}
 

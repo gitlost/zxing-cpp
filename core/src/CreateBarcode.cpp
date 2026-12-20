@@ -547,10 +547,10 @@ Barcode CreateBarcode(const void* data, int size, int mode, const CreatorOptions
 
 	assert(zint->content_seg_count == 1);
 	const auto& content_seg = zint->content_segs[0];
-	const size_t content_seg_len =
-		static_cast<size_t>(content_seg.length
-							- (opts.format() == BarcodeFormat::Code93 && content_seg.length >= 2 ? 2
-							   : (opts.format() & BarcodeFormat::Telepen) && content_seg.length >= 1 ? 1 : 0));
+	const int checksum_len = opts.format() == BarcodeFormat::Code93 && content_seg.length >= 2               ? 2
+							 : Symbology(opts.format()) == BarcodeFormat::Telepen && content_seg.length >= 1 ? 1
+																											 : 0;
+	const size_t content_seg_len = static_cast<size_t>(content_seg.length - checksum_len);
 
 	Content content;
 

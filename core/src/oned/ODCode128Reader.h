@@ -23,11 +23,9 @@ class Code128Decoder
 {
 	int codeSet = 0;
 	SymbologyIdentifier _symbologyIdentifier = {'C', '0'}; // ISO/IEC 15417:2007 Annex C Table C.1
-	SymbologyIdentifier lastSymbologyIdentifier;
-	bool _readerInit = false, lastReaderInit = false;
+	bool _readerInit = false;
 	bool _havePositionFNC1 = false;
 	std::string txt;
-	size_t lastTxtSize = 0;
 
 	bool fnc4All = false;
 	bool fnc4Next = false;
@@ -42,8 +40,8 @@ public:
 
 	std::string text() const;
 
-	SymbologyIdentifier symbologyIdentifier() const { return lastSymbologyIdentifier; }
-	bool readerInit() const { return lastReaderInit; }
+	SymbologyIdentifier symbologyIdentifier() const { return _symbologyIdentifier; }
+	bool readerInit() const { return _readerInit; }
 	bool lastCodeSetC() const;
 };
 

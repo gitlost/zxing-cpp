@@ -18,6 +18,7 @@ add_executable (UnitTest
     ContentTest.cpp
     ErrorTest.cpp
     GTINTest.cpp
+    ImageViewTest.cpp
     JSONTest.cpp
     PseudoRandom.h
     ReedSolomonTest.cpp
@@ -99,6 +100,7 @@ if (ZXING_WRITERS MATCHES "ON|NEW|BOTH")
 target_sources (UnitTest PRIVATE
     CreateBarcodeTest.cpp
     TextEncoderTest.cpp
+    WriteBarcodeTest.cpp
 )
 endif()
 

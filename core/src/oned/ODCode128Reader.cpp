@@ -77,11 +77,11 @@ void Code128Decoder::fnc1(const bool isCodeSetC)
 
 bool Code128Decoder::decode(int code)
 {
-	lastTxtSize = txt.size();
-	lastSymbologyIdentifier = _symbologyIdentifier;
-	lastReaderInit = _readerInit;
+	const bool shifted = shift;
+	const int baseCodeSet = codeSet;
+	const int currentCodeSet = shifted ? (baseCodeSet == CODE_CODE_A ? CODE_CODE_B : CODE_CODE_A) : baseCodeSet;
 
-	if (codeSet == CODE_CODE_C) {
+	if (baseCodeSet == CODE_CODE_C) {
 		if (code < 100) {
 			txt.append(ToString(code, 2));
 			Diagnostics::fmt("%02d", code);
@@ -92,7 +92,8 @@ bool Code128Decoder::decode(int code)
 			Diagnostics::fmt("Code%c", codeSet == CODE_CODE_A ? 'A' : 'B');
 		}
 	} else { // codeSet A or B
-		bool unshift = shift;
+		if (shifted)
+			shift = false;
 
 		switch (code) {
 		case CODE_FNC_1: fnc1(false /*isCodeSetC*/); break;
@@ -105,17 +106,15 @@ bool Code128Decoder::decode(int code)
 			Diagnostics::put("RInit");
 			break;
 		case CODE_SHIFT:
-			if (shift) {
+			if (shifted) {
 				Diagnostics::put("2ShiftsError");
 				return false; // two shifts in a row make no sense
 			}
 			shift = true;
-			codeSet = codeSet == CODE_CODE_A ? CODE_CODE_B : CODE_CODE_A;
-			Diagnostics::fmt("Sh%c", codeSet == CODE_CODE_A ? 'A' : 'B');
 			break;
 		case CODE_CODE_A:
 		case CODE_CODE_B:
-			if (codeSet == code) {
+			if (currentCodeSet == code) {
 				// FNC4
 				if (fnc4Next)
 					fnc4All = !fnc4All;
@@ -133,7 +132,7 @@ bool Code128Decoder::decode(int code)
 		default: {
 			// code < 96 at this point
 			int offset;
-			if (codeSet == CODE_CODE_A && code >= 64)
+			if (currentCodeSet == CODE_CODE_A && code >= 64)
 				offset = fnc4All == fnc4Next ? -64 : +64;
 			else
 				offset = fnc4All == fnc4Next ? ' ' : ' ' + 128;
@@ -143,12 +142,6 @@ bool Code128Decoder::decode(int code)
 			break;
 		}
 		}
-
-		// Unshift back to another code set if we were shifted
-		if (unshift) {
-			codeSet = codeSet == CODE_CODE_A ? CODE_CODE_B : CODE_CODE_A;
-			shift = false;
-		}
 	}
 
 	return true;
@@ -156,9 +149,7 @@ bool Code128Decoder::decode(int code)
 
 std::string Code128Decoder::text() const
 {
-	// Need to pull out the check digit(s) from string (if the checksum code happened to
-	// be a printable character).
-	return txt.substr(0, lastTxtSize);
+	return txt;
 }
 
 // For Codablock-F K1 & K2 decoding
@@ -199,8 +190,6 @@ BarcodeData Code128Reader::decodePattern(int rowNumber, PatternView& next, std::
 	rawCodes.push_back(narrow_cast<uint8_t>(startCode));
 	Diagnostics::fmt("  Decode: Start%c", startCode == CODE_START_A ? 'A' : startCode == CODE_START_C ? 'C' : 'B');
 
-	Code128Decoder raw2txt(startCode);
-
 	while (true) {
 		if (!next.skipSymbol()) {
 			Diagnostics::clear();
@@ -227,10 +216,6 @@ BarcodeData Code128Reader::decodePattern(int rowNumber, PatternView& next, std::
 		}
 		if (code >= CODE_START_A) {
 			Diagnostics::fmt("BadCodeError(%d)", code);
-			return {};
-		}
-		if (!raw2txt.decode(code)) {
-			Diagnostics::fmt("DecodeError(%d)", code);
 			return {};
 		}
 
@@ -263,6 +248,17 @@ BarcodeData Code128Reader::decodePattern(int rowNumber, PatternView& next, std::
 		Diagnostics::fmt("CSumError(%d)", rawCodes.back());
 		error = ChecksumError();
 	}
+
+	Code128Decoder raw2txt(startCode);
+	for (int i = 1; i < Size(rawCodes) - 1; ++i) {
+		if (!raw2txt.decode(rawCodes[i]))
+			return {};
+	}
+
+	#if 0
+	if (raw2txt.text().empty() && !raw2txt.readerInit())
+		return {};
+	#endif
 
 	int xStop = next.pixelsTillEnd();
 	return LinearBarcode(BarcodeFormat::Code128, raw2txt.text(), rowNumber, xStart, xStop, raw2txt.symbologyIdentifier(), error,

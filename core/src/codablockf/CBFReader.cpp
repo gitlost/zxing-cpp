@@ -189,7 +189,7 @@ BarcodeData DetectSymbol(const BinaryBitmap& image)
 		const int startCode = row[1] == CODE_CODE_B ? CODE_START_B : row[1] == CODE_CODE_C ? CODE_START_C : CODE_START_A;
 		Diagnostics::fmt("\n  Row(%d) CodeStart%c", i, 'A' + (startCode - CODE_START_A));
 		OneD::Code128Decoder rowText(startCode);
-		for (int j = 3; j < Size(row) - (i + 1 == Size(rows) ? 2 : 0); j++) {
+		for (int j = 3; j < Size(row) - (i + 1 == Size(rows) ? 3 : 1); j++) {
 			if (!rowText.decode(row[j])) {
 				return MatrixBarcode(DecoderResult(FormatError("Decode")), DetectorResult{}, BarcodeFormat::CodablockF);
 			}

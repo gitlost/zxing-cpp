@@ -103,6 +103,7 @@ std::string Content::render(bool withECI) const
 	if (empty() || !canProcess())
 		return {};
 
+	ECI lastECI = ECI::Unknown;
 	CharacterSet fallbackCS = optionsCharset;
 	if (!hasECI && fallbackCS == CharacterSet::Unknown) {
 		if (defaultCharset != CharacterSet::Unknown) {
@@ -121,6 +122,9 @@ std::string Content::render(bool withECI) const
 			Diagnostics::fmt(p_diagnostics, "Fallback(%d,%d)", ToInt(ToECI(fallbackCS)), hasECI ? 1 : 0);
 		}
 	}
+	auto fallbackEci = ToECI(fallbackCS);
+	if (fallbackEci == ECI::Unknown)
+		fallbackEci = ECI::Binary;
 
 #ifdef ZXING_READERS
 #if !ZXING_ENABLE_UNICODE
@@ -130,7 +134,6 @@ std::string Content::render(bool withECI) const
 	res.reserve(bytes.size() * 2);
 	if (withECI)
 		res += symbology.toString(true);
-	ECI lastECI = ECI::Unknown;
 
 	ForEachECIBlock([&](ECI eci, int begin, int end) {
 		// basic idea: if IsText(eci), we transcode it to UTF8, otherwise we treat it as binary but
@@ -138,7 +141,7 @@ std::string Content::render(bool withECI) const
 		// back to the caller by inserting their "\XXXXXX" ECI designator is UTF8 for text and
 		// the original ECI for everything else.
 		// first determine how to decode the content (use fallback if unknown)
-		auto inEci = IsText(eci) ? eci : eci == ECI::Unknown ? ToECI(fallbackCS) : ECI::Binary;
+		auto inEci = IsText(eci) ? eci : eci == ECI::Unknown ? fallbackEci : ECI::Binary;
 		auto utf8 = BytesToUtf8(bytes.asView(begin, end - begin), inEci);
 #if !ZXING_ENABLE_UNICODE
 		hasNonUtf8 |= utf8.empty();
@@ -179,7 +182,7 @@ std::string Content::render(bool withECI) const
 	assert(utf8Cache.size() == encodings.size());
 	for (int i = 0; i < Size(encodings); ++i) {
 		const auto eci = encodings[i].eci;
-		const auto inEci = IsText(eci) ? eci : eci == ECI::Unknown ? ToECI(fallbackCS) : ECI::Binary;
+		const auto inEci = IsText(eci) ? eci : eci == ECI::Unknown ? fallbackEci : ECI::Binary;
 		const auto outEci = IsText(inEci) ? ECI::UTF8 : eci == ECI::Unknown ? inEci : eci;
 
 		if (lastECI != outEci)
@@ -308,6 +311,7 @@ CharacterSet GuessTextEncoding(ByteView bytes, CharacterSet fallback = Character
 				canBeShiftJIS = false;
 				continue;
 			}
+			canBeISO88591 &= bytes[i] < 0x80 || bytes[i] > 0x9F; // C1 range check for the tail bytes as well (see above)
 			hasShiftJISC1Lead |= value <= 0x9F;
 			sjisKatakanaRun = 0;
 			if (++sjisDoubleByteRun > sjisMaxDoubleBytesWordLength)
